@@ -1,7 +1,7 @@
 // Drops and breakdowns from the bass level of each beat, using only the past.
 //
 // A drop is bass that comes in much louder than the bars before it ("jump"), or
-// that returns after a short cut ("cut"), landing close to the loudest level
+// that returns after a cut of a few beats ("cut"), landing close to the loudest level
 // heard so far.
 //
 // That last condition is the weak spot of doing this live: a track that builds
@@ -14,12 +14,13 @@ const NOW = 2;            // beats that make up "now"
 const PREV = 12;          // beats before them to compare against
 const JUMP = 8;           // dB
 const CUT = 10;           // dB below the reference that count as a cut
-const CUT_BEATS = 4;      // longest cut
+const CUT_BEATS = 4;      // the cut has to be this recent
+const CUT_MIN = 3;        // beats without bass in the last 8: shorter ones are fills
 const NEAR = 3;           // dB below the track's reference where a drop can land
 const NEAR_TOP = 6;       // same, against the loudest level of the session
 const TILT = -2;          // bass minus treble, dB: a drop is bass heavy
 const LOW = 10;           // dB below the reference that count as a breakdown
-const REFRACTORY = 16;    // beats
+const REFRACTORY = 32;    // beats: 8 bars, a drop is not followed by another
 const HISTORY = 2048;     // beats remembered
 
 export function percentile(values, q) {
@@ -77,7 +78,8 @@ export class DropDetector {
     const top = percentile(session, 95);
 
     const jump = now - prev >= JUMP;
-    const cut = lowest <= ref - CUT && now - lowest >= CUT;
+    const empty = past.slice(-8).filter((b) => b <= ref - 6).length;
+    const cut = lowest <= ref - CUT && now - lowest >= CUT && empty >= CUT_MIN;
     const bassHeavy = now - mean(current.map((b) => b.treble)) >= TILT;
     if ((jump || cut) && bassHeavy && now >= ref - NEAR && now >= top - NEAR_TOP && this.sinceDrop > REFRACTORY) {
       this.sinceDrop = 0;
