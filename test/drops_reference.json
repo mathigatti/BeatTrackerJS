@@ -1,0 +1,109 @@
+{
+ "note": "Hand-marked drops, in seconds. minor: small rises, neither hit nor miss. no: confirmed false alarms. complete: every drop of the song is marked.",
+ "songs": {
+  "avicii-wake-me-up": {
+   "drops": [
+    45,
+    95
+   ],
+   "no": [
+    140
+   ]
+  },
+  "porter-robinson-madeon-shelter": {
+   "drops": [
+    78
+   ],
+   "minor": [
+    154
+   ],
+   "no": [
+    68,
+    130,
+    140
+   ]
+  },
+  "porter-robinson-sea-of-voices": {
+   "drops": [
+    196
+   ],
+   "complete": true
+  },
+  "skrillex-bangarang": {
+   "drops": [
+    28
+   ]
+  },
+  "mike-posner-i-took-a-pill-in-ibiza-seeb-remix": {
+   "drops": [
+    90
+   ]
+  },
+  "ac-dc-thunderstruck-official-video": {
+   "drops": [
+    166
+   ],
+   "no": [
+    16
+   ]
+  },
+  "bolero-maurice-ravel-dir-sergiu-comissiona-oscrtve": {
+   "drops": [],
+   "no": [
+    135,
+    203
+   ]
+  },
+  "carl-orff-o-fortuna-carmina-burana": {
+   "drops": [
+    2
+   ]
+  },
+  "dl-amelie-lens-feel-it": {
+   "drops": [
+    2
+   ]
+  },
+  "dl-deadmau5-strobe": {
+   "drops": [
+    407
+   ],
+   "minor": [
+    260
+   ],
+   "no": [
+    5
+   ],
+   "complete": true
+  },
+  "dl-eric-prydz-opus-out-now": {
+   "drops": []
+  },
+  "cyberpunk-2077-ost-the-rebel-path-game-release-version-link-": {
+   "drops": [
+    240
+   ]
+  },
+  "dl-flux-pavilion-bass-cannon": {
+   "drops": [
+    18
+   ]
+  },
+  "dl-knife-party-bonfire": {
+   "drops": [
+    55,
+    100
+   ]
+  },
+  "the-white-stripes-seven-nation-army": {
+   "drops": [
+    53
+   ]
+  },
+  "john-newman-love-me-again": {
+   "drops": [
+    120
+   ]
+  }
+ }
+}

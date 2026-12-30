@@ -12,10 +12,10 @@ let features = null;
 let network = null;
 let busy = false;
 
-async function init(base) {
+async function init(urls) {
   const [manifest, buffer] = await Promise.all([
-    fetch(`${base}public/models/madmom-downbeats.json`).then((r) => r.json()),
-    fetch(`${base}public/models/madmom-downbeats.bin`).then((r) => r.arrayBuffer()),
+    fetch(urls.manifest).then((r) => r.json()),
+    fetch(urls.weights).then((r) => r.arrayBuffer()),
   ]);
   features = new DownbeatFeatures(manifest, buffer);
   network = new DownbeatNetwork(manifest, buffer);
@@ -26,7 +26,7 @@ self.onmessage = async (ev) => {
   const msg = ev.data;
   if (msg.type === "init") {
     try {
-      const info = await init(msg.base);
+      const info = await init(msg);
       self.postMessage({ type: "ready", ...info });
     } catch (err) {
       self.postMessage({ type: "error", message: String(err) });
@@ -51,6 +51,7 @@ self.onmessage = async (ev) => {
         {
           type: "activations",
           startFrame: msg.startFrame,
+          generation: msg.generation,
           numFrames,
           activations: activations.buffer,
           ms: performance.now() - t0,
