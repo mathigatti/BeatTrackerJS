@@ -12,6 +12,8 @@ as the original**, down to float32 rounding noise.
 **▶ [Try it](https://dance.labsensacional.com)** — hit "Listen to input" (microphone
 or system monitor) or "Tab audio" to pick up whatever is playing in another tab.
 
+[![Watch the demo](docs/demo.png)](https://youtu.be/ti0fGCJxhLQ)
+
 ---
 
 ## Use it
