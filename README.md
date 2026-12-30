@@ -16,11 +16,8 @@ or system monitor) or "Tab audio" to pick up whatever is playing in another tab.
 
 ## Use it
 
-It is written as an npm package, but **not published yet**: for now install it
-from GitHub.
-
 ```bash
-npm install github:mathigatti/BeatTrackerJS
+npm install beattrackerjs
 ```
 
 ```js
