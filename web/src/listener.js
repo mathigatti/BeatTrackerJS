@@ -93,6 +93,12 @@ export class MusicListener {
     return this.hops * this.hopSize / this.sampleRate;
   }
 
+  /** Bass and treble right now, in dBFS. */
+  get level() {
+    const { bass, treble } = this.frames.at(-1) ?? { bass: -160, treble: -160 };
+    return { bass, treble };
+  }
+
   get silent() {
     return this.tracker.silent;
   }

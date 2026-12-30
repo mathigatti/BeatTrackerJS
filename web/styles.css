@@ -823,3 +823,66 @@ button:hover {
   box-shadow: 0 0 90px rgba(255, 90, 60, calc(0.8 * var(--drop, 1)));
   transition-duration: 0.08s;
 }
+
+.stage {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+.mood-label {
+  flex: 0 0 100%;
+  height: 1.25em;   /* reserved, so nothing jumps when it shows up */
+  line-height: 1.25;
+  text-align: center;
+  text-transform: uppercase;
+  font-weight: 800;
+  font-size: clamp(20px, 4.5vh, 36px);
+  letter-spacing: 0.14em;
+  pointer-events: none;
+}
+.stage[data-mood="breakdown"] .mood-label {
+  color: var(--cyan);
+}
+.stage[data-mood="drop"] .mood-label {
+  color: var(--red);
+  animation: mood-in 0.25s ease-out;
+}
+@keyframes mood-in {
+  from { transform: scale(1.6); }
+}
+
+/* One bar per beat, the last one live. */
+.bass {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+}
+.bass-title {
+  color: var(--muted);
+  font-size: 12px;
+}
+.bass-bars {
+  flex: 1;
+  height: 44px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+  gap: 2px;
+}
+.bass-bars i {
+  flex: 0 1 calc(100% / 65);
+  min-width: 1px;
+  border-radius: 2px 2px 0 0;
+  background: var(--muted);
+  opacity: 0.6;
+}
+.bass-bars i.breakdown {
+  background: var(--cyan);
+}
+.bass-bars i.drop {
+  background: var(--red);
+  opacity: 1;
+}
+.bass-bars i:last-child {
+  background: var(--amber);
+  opacity: 1;
+}

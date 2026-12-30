@@ -77,6 +77,7 @@
       </section>
 
       <section class="stage" id="stage" aria-label="beat phase and dancer">
+        <div class="mood-label" id="moodLabel" aria-live="polite"></div>
         <div class="ring-wrap" id="ringWrap">
           <svg class="phase-ring" viewBox="0 0 240 240" role="img" aria-label="phase ring">
             <circle class="ring-track" cx="120" cy="120" r="98"></circle>
@@ -125,6 +126,11 @@
             </g>
           </svg>
         </div>
+      </section>
+
+      <section class="bass" aria-label="bass level of the last beats">
+        <span class="bass-title">bass</span>
+        <div class="bass-bars" id="bassBars"></div>
       </section>
 
       <section class="sequencer" aria-label="bar">

@@ -46,6 +46,8 @@ export class MusicListener {
   readonly sampleRate: number;
   readonly time: number;
   readonly silent: boolean;
+  /** Bass and treble right now, in dBFS. */
+  readonly level: { bass: number; treble: number };
   on<K extends keyof MusicEvents>(type: K, fn: (event: MusicEvents[K]) => void): () => void;
   /** Mono samples at `sampleRate`, any amount. */
   push(samples: Float32Array): void;

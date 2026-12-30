@@ -29,6 +29,8 @@ const els = {
   sourcebar: document.getElementById("sourcebar"),
   stage: document.getElementById("stage"),
   mood: document.getElementById("mood"),
+  moodLabel: document.getElementById("moodLabel"),
+  bassBars: document.getElementById("bassBars"),
 };
 
 let listener = null;
@@ -111,17 +113,52 @@ function setMood(mood, strength = 1) {
   dropUntil = mood === "drop" ? listener.grid.index + 8 : null;
   els.stage.dataset.mood = mood ?? "";
   els.stage.style.setProperty("--drop", strength.toFixed(2));
+  els.moodLabel.textContent = mood ?? "";
 }
 
-function onBreakdown({ active }) {
+// --- bass of the last beats: what the drop detector looks at
+const BARS = 64;
+const BASS_RANGE = 30;   // dB from an empty bar to a full one
+let bass = [];           // [{ time, level, el }], one per finished beat
+const liveBar = document.createElement("i");
+
+function barHeight(level) {
+  // against the loudest beat on screen: a microphone has no absolute level
+  const top = Math.max(...bass.map((b) => b.level), level);
+  return `${Math.max(3, 100 * (1 - (top - level) / BASS_RANGE))}%`;
+}
+
+function onEnergy({ time, bass: level }) {
+  const el = document.createElement("i");
+  if (els.stage.dataset.mood === "breakdown") el.className = "breakdown";
+  bass.push({ time, level, el });
+  bass = bass.slice(-BARS);
+  for (const b of bass) b.el.style.height = barHeight(b.level);
+  els.bassBars.replaceChildren(...bass.map((b) => b.el), liveBar);
+}
+
+/** Colours the beats from `time` on, which were already drawn when it was noticed. */
+function markBars(time, name) {
+  for (const b of bass) if (b.time >= time) b.el.className = name;
+}
+
+function clearBars() {
+  bass = [];
+  els.bassBars.replaceChildren();
+}
+
+function onBreakdown({ active, time }) {
+  markBars(time, active ? "breakdown" : "");
   if (active) setMood("breakdown");
   else if (els.stage.dataset.mood === "breakdown") setMood(null);
   els.mood.textContent = active ? "breakdown" : "--";
 }
 
-function onDrop({ intensity, confidence }) {
+function onDrop({ time, intensity, confidence }) {
+  markBars(time, "drop");
   // a doubtful drop still lights up, only less
   setMood("drop", intensity * confidence);
+  if (confidence < 0.5) els.moodLabel.textContent = "drop?";
   els.mood.textContent = `drop ${Math.round(intensity * 10)}/10 (${Math.round(confidence * 100)}%)`;
 }
 
@@ -174,6 +211,7 @@ function frame() {
     const barPos = (beatPos - grid.barOrigin) / grid.meter;
     dancer.update(beatPos, barPos, grid.meter, grid.period * 1000);
   }
+  if (bass.length) liveBar.style.height = barHeight(listener.level.bass);
   if (listener) els.cpu.textContent = listener.cpu.toFixed(2);
   requestAnimationFrame(frame);
 }
@@ -184,6 +222,7 @@ async function ensureEngine() {
   listener = await createListener();
   listener.on("beat", onBeat);
   listener.on("silence", onSilence);
+  listener.on("energy", onEnergy);
   listener.on("breakdown", onBreakdown);
   listener.on("drop", onDrop);
   listener.on("bar", onBar);
@@ -332,6 +371,7 @@ function clearScreen() {
   els.confidenceLabel.textContent = "0%";
   els.bpm.textContent = "--.-";
   setMood(null);
+  clearBars();
   dancer.idle();
 }
 
