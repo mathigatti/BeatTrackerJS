@@ -1,15 +1,24 @@
 {
   "name": "beattrackerjs",
   "version": "1.0.0",
-  "private": true,
-  "description": "Beat tracking de madmom corriendo entero en el browser, en JavaScript puro",
+  "description": "Live music perception in plain JavaScript: beats, bar position, accents, breakdowns and drops, while the music plays",
+  "keywords": ["beat-tracking", "downbeat", "drop-detection", "bpm", "music-information-retrieval", "audio", "realtime", "madmom"],
   "type": "module",
+  "exports": {
+    ".": { "types": "./web/src/index.d.ts", "default": "./web/src/index.js" },
+    "./models/*": "./web/public/models/*"
+  },
+  "types": "./web/src/index.d.ts",
+  "files": ["web/src", "web/worklet.js", "web/downbeat-worker.js", "web/public/models"],
+  "repository": { "type": "git", "url": "git+https://github.com/mathigatti/BeatTrackerJS.git" },
+  "homepage": "https://dance.labsensacional.com",
   "scripts": {
     "dev": "python3 serve.py 8090",
-    "test": "node test/parity.mjs && node test/parity_features.mjs && node test/parity_dbn.mjs && node test/parity_e2e.mjs",
+    "test": "node test/parity.mjs && node test/parity_features.mjs && node test/parity_dbn.mjs && node test/parity_e2e.mjs && node test/listener.mjs",
     "test:silence": "node test/silence.mjs",
     "test:gapfill": "node test/gapfill.mjs",
-    "test:meter": "node test/meter.mjs"
+    "test:meter": "node test/meter.mjs",
+    "test:drops": "node test/drops.mjs"
   },
-  "license": "MIT"
+  "license": "MIT AND BSD-2-Clause AND CC-BY-NC-SA-4.0"
 }

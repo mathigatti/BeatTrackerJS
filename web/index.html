@@ -76,7 +76,7 @@
         <button id="tabBtn2" type="button" class="ghost">🔊 Tab audio</button>
       </section>
 
-      <section class="stage" aria-label="beat phase and dancer">
+      <section class="stage" id="stage" aria-label="beat phase and dancer">
         <div class="ring-wrap" id="ringWrap">
           <svg class="phase-ring" viewBox="0 0 240 240" role="img" aria-label="phase ring">
             <circle class="ring-track" cx="120" cy="120" r="98"></circle>
@@ -175,6 +175,10 @@
           <div class="datum">
             <span>downbeat</span>
             <strong id="downbeat">--</strong>
+          </div>
+          <div class="datum">
+            <span>last change</span>
+            <strong id="mood">--</strong>
           </div>
           <div class="nudge">
             <button id="nudgeBtn" type="button" class="ghost">The 1 is here</button>

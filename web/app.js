@@ -1,8 +1,4 @@
-import { loadModel } from "./src/model.js";
-import { BeatTracker } from "./src/tracker.js";
-import { AccentProfile } from "./src/accent.js";
-import { BeatGrid } from "./src/grid.js";
-import { estimateBar, MeterTally, CANDIDATES } from "./src/downbeat_decode.js";
+import { createListener } from "./src/browser.js";
 import { Dancer, MOVES } from "./src/dance.js";
 
 const CIRCUMFERENCE = 2 * Math.PI * 98;
@@ -31,28 +27,15 @@ const els = {
   danceSelect: document.getElementById("danceSelect"),
   onboarding: document.getElementById("onboarding"),
   sourcebar: document.getElementById("sourcebar"),
+  stage: document.getElementById("stage"),
+  mood: document.getElementById("mood"),
 };
 
-const grid = new BeatGrid(4);
-const meterTally = new MeterTally(grid.meter);
-let accent = null;
-let tracker = null;
-let audioCtx = null;
+let listener = null;
+let listening = false;
 let lastBeatAt = null;   // performance.now() of the last beat, for the countdown
 let barStartAt = null;   // performance.now() of the last "1", for the ring
-let cpuAvg = 0;
-let wasSilent = null;
-
-// --- downbeats: bidirectional model in a worker, over a rolling window
-const WINDOW_HOPS = 600;   // 6 s of context
-const EVERY_HOPS = 600;    // one window every 6 s (~23% of a core)
-let dbWorker = null;
-let dbReady = false;
-let hopCounter = 0;
-let audioRing = null;      // circular buffer of WINDOW_HOPS * hopSize samples
-let ringPos = 0;
-let hopSize = 441;
-let beatLog = [];          // [{ index, frame }] for the phase vote
+let dropUntil = null;    // beat index at which the drop light goes off
 
 function setStatus(text, cls) {
   els.statusText.textContent = text;
@@ -60,7 +43,7 @@ function setStatus(text, cls) {
 }
 
 function renderSteps(active, intensity = 1, predicted = false) {
-  const meter = grid.meter;
+  const meter = listener?.grid.meter ?? 4;
   if (els.steps.childElementCount !== meter) {
     els.steps.style.gridTemplateColumns = `repeat(${meter}, minmax(0, 1fr))`;
     els.steps.replaceChildren(
@@ -99,21 +82,16 @@ for (const m of MOVES) {
   els.danceSelect.value = "swing";
 }
 
-function flashBeat(inBar, predicted, lateMs = 0) {
+function onBeat({ index, inBar, predicted, late, accent, confidence }) {
   // a predicted beat is noticed a quarter period late; subtracting it here keeps
   // the phase ring in place even though the flash arrives late
-  lastBeatAt = performance.now() - lateMs;
-  let intensity = 1;
-  if (accent) {
-    const hit = accent.onBeat(inBar);
-    intensity = hit.intensity;
-    els.activation.textContent = `${tracker.activation.toFixed(2)} / e${hit.intensity.toFixed(2)}`;
-  }
+  lastBeatAt = performance.now() - late * 1000;
+  els.activation.textContent = `${listener.tracker.activation.toFixed(2)} / e${accent.toFixed(2)}`;
   if (inBar === 1) barStartAt = lastBeatAt;
-  renderSteps(inBar, intensity, predicted);
+  renderSteps(inBar, accent, predicted);
   // the accent of the beat sets how hard the next ticks land; the ticks
   // themselves are driven from the continuous position in frame()
-  dancer.onBeat(intensity);
+  dancer.onBeat(accent);
   dancer.setDownbeat(inBar === 1);
   // the CSS defines .ring-wrap.hit .ring-pulse and .ring-progress.downbeat
   els.ringProgress.classList.toggle("downbeat", inBar === 1);
@@ -121,54 +99,61 @@ function flashBeat(inBar, predicted, lateMs = 0) {
   void els.ringWrap.offsetWidth;
   els.ringWrap.classList.add("hit");
   window.setTimeout(() => els.ringWrap.classList.remove("hit"), 150);
+
+  if (dropUntil !== null && index >= dropUntil) setMood(null);
+  els.confidenceLabel.textContent = `${Math.round(confidence * 100)}%`;
+  els.confidenceBar.style.width = `${confidence * 100}%`;
+  setStatus(confidence > 0.58 ? "locked" : "listening", confidence > 0.58 ? "locked" : "");
 }
 
-function onGridBeats(beats, now) {
-  // A tempo jump means a different track. The meter accumulated for the previous
-  // song is not evidence about this one, and keeping it is what made the meter
-  // stick across a playlist.
-  if (grid.songChanged) forgetMeter();
+/** The light behind the robot: dim in a breakdown, bright for 8 beats on a drop. */
+function setMood(mood, strength = 1) {
+  dropUntil = mood === "drop" ? listener.grid.index + 8 : null;
+  els.stage.dataset.mood = mood ?? "";
+  els.stage.style.setProperty("--drop", strength.toFixed(2));
+}
 
-  for (const { index, inBar, predicted, time } of beats) {
-    // the frame comes from the beat's own time: a filled beat belongs to its
-    // hop, not to the hop where we noticed it was missing
-    beatLog.push({ index, frame: Math.round(time * 100) });
-    if (beatLog.length > 200) beatLog.shift();
-    flashBeat(inBar, predicted, (now - time) * 1000);
-  }
-  if (beats.length === 0) return;
-  const conf = grid.confidence;
-  els.confidenceLabel.textContent = `${Math.round(conf * 100)}%`;
-  els.confidenceBar.style.width = `${conf * 100}%`;
-  setStatus(conf > 0.58 ? "locked" : "listening", conf > 0.58 ? "locked" : "");
+function onBreakdown({ active }) {
+  if (active) setMood("breakdown");
+  else if (els.stage.dataset.mood === "breakdown") setMood(null);
+  els.mood.textContent = active ? "breakdown" : "--";
+}
+
+function onDrop({ intensity, confidence }) {
+  // a doubtful drop still lights up, only less
+  setMood("drop", intensity * confidence);
+  els.mood.textContent = `drop ${Math.round(intensity * 10)}/10 (${Math.round(confidence * 100)}%)`;
+}
+
+function onSilence({ silent }) {
+  if (!silent) return;
+  // the last BPM would hang on screen and look like it is still measuring
+  setStatus("silence", "");
+  els.bpm.textContent = "--.-";
+  els.ringProgress.style.strokeDashoffset = String(CIRCUMFERENCE);
+  renderSteps(0);
+  dancer.idle();
+  setMood(null);
+  // without this, when audio comes back the ring starts with the old tempo
+  // before a single new beat has arrived
+  lastBeatAt = null;
+  barStartAt = null;
+}
+
+function onBar({ origin, margin }) {
+  els.downbeat.textContent = origin === null ? "--" : `pos ${origin + 1} (${Math.round(margin * 100)}%)`;
 }
 
 function frame() {
-  const silent = tracker !== null && currentStream !== null && tracker.silent;
-  if (silent !== wasSilent) {
-    wasSilent = silent;
-    if (silent) {
-      // the last BPM would hang on screen and look like it is still measuring
-      setStatus("silence", "");
-      els.bpm.textContent = "--.-";
-      els.ringProgress.style.strokeDashoffset = String(CIRCUMFERENCE);
-      renderSteps(0);
-      dancer.idle();
-      // without this, when audio comes back the ring starts with the old tempo
-      // before a single new beat has arrived
-      lastBeatAt = null;
-      barStartAt = null;
-      // a gap between tracks is the cleanest song-change signal there is
-      forgetMeter();
-    }
-  }
+  const silent = listening && listener.silent;
   if (silent) {
     els.nextBeat.textContent = "---";
-    els.cpu.textContent = cpuAvg.toFixed(2);
+    els.cpu.textContent = listener.cpu.toFixed(2);
     requestAnimationFrame(frame);
     return;
   }
-  if (grid.period && lastBeatAt !== null) {
+  const grid = listener?.grid;
+  if (grid?.period && lastBeatAt !== null) {
     const now = performance.now();
     // the ring sweeps a whole bar and closes on the 1: at 120 BPM that is one
     // turn every 2 s instead of every 0.5 s. The beat-level pulse is already
@@ -189,95 +174,26 @@ function frame() {
     const barPos = (beatPos - grid.barOrigin) / grid.meter;
     dancer.update(beatPos, barPos, grid.meter, grid.period * 1000);
   }
-  els.cpu.textContent = cpuAvg.toFixed(2);
+  if (listener) els.cpu.textContent = listener.cpu.toFixed(2);
   requestAnimationFrame(frame);
 }
 
-let workletReady = false;
-let currentStream = null;
-let sourceNode = null;
-let hopNode = null;
-
 async function ensureEngine() {
-  if (tracker) return;
+  if (listener) return;
   setStatus("loading model", "");
-  const [manifest, binBuf] = await Promise.all([
-    fetch("public/models/madmom-beats.json").then((r) => r.json()),
-    fetch("public/models/madmom-beats.bin").then((r) => r.arrayBuffer()),
-  ]);
-  const model = loadModel(manifest, binBuf);
-  tracker = new BeatTracker(model, manifest, binBuf);
-  accent = new AccentProfile(model, grid.meter);
-
-  // The model is tied to 44100 Hz: hops of 441 samples are exactly 10 ms only at
-  // that rate. If the context runs at another rate, the whole grid shifts.
-  audioCtx = new AudioContext({ sampleRate: manifest.sample_rate });
-  if (audioCtx.sampleRate !== manifest.sample_rate) {
-    throw new Error(
-      `the browser opened audio at ${audioCtx.sampleRate} Hz and the model needs ${manifest.sample_rate}`
-    );
-  }
-  await audioCtx.audioWorklet.addModule("worklet.js");
-  workletReady = true;
+  listener = await createListener();
+  listener.on("beat", onBeat);
+  listener.on("silence", onSilence);
+  listener.on("breakdown", onBreakdown);
+  listener.on("drop", onDrop);
+  listener.on("bar", onBar);
+  listener.on("meter", () => {
+    showMeter();
+    renderSteps(1, 1);
+  });
+  const pinned = els.meterSelect.value;
+  if (pinned) listener.setMeter(Number(pinned));
   showMeter();
-
-  hopSize = manifest.hop_size;
-  audioRing = new Float32Array(WINDOW_HOPS * hopSize);
-  startDownbeatWorker();
-}
-
-function startDownbeatWorker() {
-  if (dbWorker) return;
-  dbWorker = new Worker("downbeat-worker.js", { type: "module" });
-  dbWorker.onmessage = (ev) => {
-    const msg = ev.data;
-    if (msg.type === "ready") {
-      dbReady = true;
-      return;
-    }
-    if (msg.type === "error") {
-      console.error("downbeat worker:", msg.message);
-      return;
-    }
-    if (msg.type !== "activations") return;
-
-    const acts = new Float32Array(msg.activations);
-    const inWindow = beatLog.filter(
-      (x) => x.frame >= msg.startFrame && x.frame < msg.startFrame + msg.numFrames
-    );
-    // automatic mode uses CANDIDATES (3, 4 and 6); if the meter is pinned by
-    // hand, add it so the phase vote knows what to look for
-    const cands =
-      meterLocked && !CANDIDATES.includes(meterLocked) ? [...CANDIDATES, meterLocked] : CANDIDATES;
-    const est = estimateBar(acts, msg.numFrames, msg.startFrame, inWindow, cands);
-    if (!est) {
-      els.downbeat.textContent = "no evidence";
-      return;
-    }
-    if (meterLocked === null) setMeter(meterTally.push(est.ranking));
-
-    // the phase comes from the candidate matching the meter currently in effect
-    const entry = est.ranking.find((r) => r.meter === grid.meter);
-    if (!entry || entry.margin < 0.25 || manualNudgeRecent()) return;
-    grid.barOrigin = entry.origin;
-    els.downbeat.textContent = `pos ${entry.origin + 1} (${Math.round(entry.margin * 100)}%)`;
-  };
-  dbWorker.postMessage({ type: "init", base: new URL(".", location.href).href });
-}
-
-let meterLocked = null;
-let lastNudgeAt = -1e9;
-
-/** Drops what we learned about the meter, keeping the tempo and the grid. */
-function forgetMeter() {
-  meterTally.reset();
-  beatLog = [];
-  if (accent) accent.reset();
-  els.downbeat.textContent = "--";
-}
-
-function manualNudgeRecent() {
-  return performance.now() - lastNudgeAt < 20000;
 }
 
 // the notation people actually write for each bar length; nobody writes "6/4"
@@ -286,65 +202,16 @@ const METER_LABEL = { 2: "2/4", 3: "3/4", 4: "4/4", 5: "5/4", 6: "6/8" };
 /** In auto mode the selector doubles as the readout: "Auto (4/4)". */
 function showMeter() {
   const auto = els.meterSelect.options[0];
-  auto.textContent = meterLocked === null && grid.meter
-    ? `Auto (${METER_LABEL[grid.meter] ?? grid.meter})`
+  auto.textContent = listener && listener.pinnedMeter === null
+    ? `Auto (${METER_LABEL[listener.grid.meter] ?? listener.grid.meter})`
     : "Auto";
 }
 
-function setMeter(next) {
-  if (next === grid.meter) {
-    showMeter();
-    return;
-  }
-  grid.meter = next;
-  if (accent) accent.setMeter(next);
-  showMeter();
-  renderSteps(1, 1);
-}
-
-function pushAudioToRing(hop) {
-  audioRing.set(hop, ringPos);
-  ringPos = (ringPos + hopSize) % audioRing.length;
-  hopCounter++;
-
-  if (!dbReady || hopCounter < WINDOW_HOPS || hopCounter % EVERY_HOPS !== 0) return;
-  // 2.7 s of worker time on silence, plus noise fed into the meter vote
-  if (tracker.silent) return;
-  // unroll the circular buffer into time order
-  const flat = new Float32Array(audioRing.length);
-  flat.set(audioRing.subarray(ringPos), 0);
-  flat.set(audioRing.subarray(0, ringPos), audioRing.length - ringPos);
-  dbWorker.postMessage(
-    { type: "window", audio: flat.buffer, startFrame: hopCounter - WINDOW_HOPS },
-    [flat.buffer]
-  );
-}
-
-/** Hooks a MediaStream into the tracker, replacing the previous one if any. */
-function attach(stream, label) {
-  if (sourceNode) sourceNode.disconnect();
-  if (hopNode) hopNode.disconnect();
-  if (currentStream) for (const t of currentStream.getTracks()) t.stop();
-
-  currentStream = stream;
-  resetState();
-
-  sourceNode = audioCtx.createMediaStreamSource(stream);
-  hopNode = new AudioWorkletNode(audioCtx, "hop-collector");
-  hopNode.port.onmessage = (ev) => {
-    const t0 = performance.now();
-    const hop = ev.data;
-    const beat = tracker.pushHop(hop);
-    // the accent looks back into this buffer whenever a beat lands
-    accent.pushFrame(tracker.features.specLinear);
-    const now = hopCounter / 100;
-    onGridBeats(grid.step(now, beat !== null, tracker.silent), now);
-    pushAudioToRing(hop);
-    cpuAvg = 0.95 * cpuAvg + 0.05 * (performance.now() - t0);
-  };
-  sourceNode.connect(hopNode);
-  // the worklet emits no audio, but connecting it to the destination keeps it running
-  hopNode.connect(audioCtx.destination);
+/** Hooks a MediaStream into the listener, replacing the previous one if any. */
+async function attach(stream, label, mic) {
+  await listener.listen(stream, { mic });
+  listening = true;
+  clearScreen();
   els.onboarding.hidden = true;
   els.sourcebar.hidden = false;
   setStatus(`listening: ${label}`, "");
@@ -389,7 +256,8 @@ async function useInput(deviceId) {
   });
   const label = stream.getAudioTracks()[0]?.label ?? "input";
   await refreshDevices(stream.getAudioTracks()[0]?.getSettings().deviceId);
-  attach(stream, label);
+  // a system monitor is the track itself; only a real microphone has unknown gain
+  await attach(stream, label, !/monitor/i.test(label));
 }
 
 async function useTabAudio() {
@@ -409,7 +277,7 @@ async function useTabAudio() {
     throw new Error("that tab was shared without audio: try again and tick \"share audio\"");
   }
   for (const t of stream.getVideoTracks()) t.stop();  // the video is unused
-  attach(stream, "shared tab");
+  await attach(stream, "shared tab", false);
 }
 
 // The browser's own errors here are famously unhelpful ("Permission denied by
@@ -444,35 +312,26 @@ els.deviceSelect.addEventListener("change", guard(() => useInput(els.deviceSelec
 
 els.meterSelect.addEventListener("change", () => {
   const v = els.meterSelect.value;
-  meterLocked = v ? Number(v) : null;
-  if (meterLocked !== null) setMeter(meterLocked);
-  forgetMeter();
+  listener?.setMeter(v ? Number(v) : null);
   showMeter();
 });
 
 els.nudgeBtn.addEventListener("click", () => {
-  grid.barOrigin = grid.index;
-  lastNudgeAt = performance.now();
+  if (!listener) return;
+  listener.nudge();
   els.downbeat.textContent = "manual";
 });
 
-function resetState() {
-  if (tracker) tracker.reset();
-  if (accent) accent.reset();
-  grid.reset();
-  grid.barOrigin = 0;
+function clearScreen() {
   lastBeatAt = null;
-  beatLog = [];
-  hopCounter = 0;
-  ringPos = 0;
-  wasSilent = null;
-  meterTally.reset(grid.meter);
-  if (audioRing) audioRing.fill(0);
+  barStartAt = null;
   els.downbeat.textContent = "--";
+  els.mood.textContent = "--";
   showMeter();
   els.confidenceBar.style.width = "0%";
   els.confidenceLabel.textContent = "0%";
   els.bpm.textContent = "--.-";
+  setMood(null);
   dancer.idle();
 }
 
@@ -480,7 +339,10 @@ els.danceSelect.addEventListener("change", () => {
   dancer.setMove(els.danceSelect.value || null);
 });
 
-els.resetBtn.addEventListener("click", resetState);
+els.resetBtn.addEventListener("click", () => {
+  listener?.reset();
+  clearScreen();
+});
 
 els.ringProgress.style.strokeDasharray = String(CIRCUMFERENCE);
 dancer.idle();

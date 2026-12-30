@@ -228,6 +228,10 @@ p {
    The two sources are the first thing on the page and read as a choice, not as
    a toolbar: same size, side by side, each explaining what it captures. Once one
    is connected the whole block is replaced by the compact source bar. */
+[hidden] {
+  display: none !important;
+}
+
 .onboarding {
   display: grid;
   gap: 10px;
@@ -803,4 +807,19 @@ button:hover {
   .dancer .bot {
     transition: none;
   }
+}
+
+/* ---------------------------------------------------------------- mood light
+   Breakdowns dim the stage, drops light it up. --drop is how sure and how big. */
+.stage {
+  border-radius: 24px;
+  transition: background 1.2s, box-shadow 1.2s, filter 1.2s;
+}
+.stage[data-mood="breakdown"] {
+  filter: brightness(0.6) saturate(0.7);
+}
+.stage[data-mood="drop"] {
+  background: rgba(255, 90, 60, calc(0.35 * var(--drop, 1)));
+  box-shadow: 0 0 90px rgba(255, 90, 60, calc(0.8 * var(--drop, 1)));
+  transition-duration: 0.08s;
 }
