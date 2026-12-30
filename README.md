@@ -114,6 +114,44 @@ docs/                the two long documents
 serve.py             development server with caching disabled
 ```
 
+## References
+
+**Beat tracking models**
+
+- [madmom](https://github.com/CPJKU/madmom) ([paper](https://arxiv.org/abs/1605.07008)):
+  the library whose beat and downbeat models are ported here.
+- [BeatNet](https://github.com/mjhydri/BeatNet)
+  ([paper](https://arxiv.org/abs/2108.03576)) and
+  [BeatNet+](https://github.com/mjhydri/BeatNet-Plus): online beat, downbeat and
+  meter tracking with a CRNN and particle filtering.
+- [BEAST](https://arxiv.org/abs/2312.17156): online beat and downbeat tracking
+  with a streaming transformer.
+- [Beat This!](https://github.com/CPJKU/beat_this)
+  ([paper](https://arxiv.org/abs/2407.21658)): beat tracking without DBN
+  postprocessing. It looks at the whole context, so it does not run live.
+
+**Related software**
+
+- [@jgorset/beatnet](https://github.com/jgorset/beatnet): BeatNet in the browser
+  as an npm package. It analyzes complete recordings.
+- [Toaster](https://github.com/StopBanning/toaster): a visualizer that detects
+  drums, tempo, bass, chords and drops live, and writes them as Strudel code.
+- [BTrack](https://github.com/adamstark/BTrack): a real-time beat tracker in C++.
+- [Essentia.js](https://mtg.github.io/essentia.js/): general music analysis in the
+  browser, through WebAssembly.
+- [ADTOF](https://github.com/MZehren/ADTOF): automatic drum transcription.
+
+**Pulse and expectation**
+
+- [PIPPET](https://github.com/joncannon/PIPPET)
+  ([Python version](https://github.com/Kappers/pyPIPPET)): infers phase and tempo
+  from event times, with their uncertainty.
+- [THT](https://github.com/m2march/tht), from
+  [From beat tracking to beat expectation](https://pubmed.ncbi.nlm.nih.gov/33206697/):
+  tactus inference and how clear the pulse is over time.
+- [Pulse clarity metrics developed from a deep learning beat tracking model](https://archives.ismir.net/ismir2021/paper/000065.pdf)
+  (ISMIR 2021).
+
 ## Credits
 
 The model is [madmom](https://github.com/CPJKU/madmom)'s (Böck et al.), BSD.
